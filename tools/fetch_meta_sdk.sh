@@ -1,21 +1,21 @@
 #!/bin/bash
-# Downloads Meta's iOS SDK v19.0.0 dynamic XCFrameworks (FBSDKCoreKit,
+# Downloads Meta's iOS SDK v19.0.1 dynamic XCFrameworks (FBSDKCoreKit,
 # FBSDKCoreKit_Basics, FBAEMKit) into vendor/, checks each zip's SHA-256 and
 # copies the unmodified, Meta-signed xcframeworks into addons/meta_sdk/bin/ios/.
 # A zip is downloaded only when it is missing or its checksum differs.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-VERSION="19.0.0"
+VERSION="19.0.1"
 VENDOR="vendor/meta-sdk-$VERSION"
 BIN="addons/meta_sdk/bin/ios"
-BASE_URL="https://github.com/facebook/facebook-ios-sdk/releases/download/v$VERSION"
+BASE_URL="https://github.com/meta/facebook-ios-sdk/releases/download/v$VERSION"
 
 # <Name>:<sha256 of <Name>-Dynamic_XCFramework.zip>
 FRAMEWORKS=(
-	"FBSDKCoreKit:791756b0786b79909de375d7060304d7822edac738218863f07470b1acfcde76"
-	"FBSDKCoreKit_Basics:7cdfe6a706a4852854aac2dcb24b4aa48ad231f1a3655605ea2333b6d0e2b305"
-	"FBAEMKit:df494f1e8130d975a0dfbfd54d1471c63d86767589bf03b98f6631ad87feb2ad"
+	"FBSDKCoreKit:6c7c3792b914e54aa22ae5bf03d6041aa4e32df49819d8e77a157e5ff0f9bcd7"
+	"FBSDKCoreKit_Basics:10d8c6e5d1b59e31bc741fa9953911bd478500f3c80d491302c466ff7e2a5204"
+	"FBAEMKit:7fa685b258fbde85b2e381f654627d1f64b6d08f298d56d65f655eee0fce2a81"
 )
 
 fail() { echo "fetch_meta_sdk: $*" >&2; exit 1; }
