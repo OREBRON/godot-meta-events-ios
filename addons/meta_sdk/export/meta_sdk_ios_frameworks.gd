@@ -63,14 +63,44 @@ static func restore_export(export_path: String, project_time_before: int = 0, so
 	return errors
 
 
-## Writes target_dir/.gdignore (GDIGNORE_TEXT).
+## Installs a regular .gdignore or preserves an existing regular marker.
+## The exporter and framework repair require a trusted output tree throughout.
 static func write_gdignore(target_dir: String) -> Error:
-	var file := FileAccess.open(target_dir.path_join(".gdignore"), FileAccess.WRITE)
+	var dir := DirAccess.open(target_dir)
+	if dir == null:
+		return DirAccess.get_open_error()
+	var marker := target_dir.path_join(".gdignore")
+	if dir.is_link(".gdignore"):
+		return ERR_ALREADY_EXISTS
+	if FileAccess.file_exists(marker):
+		return OK
+	# DirAccess.file_exists also recognizes special files on Unix.
+	if dir.file_exists(".gdignore") or dir.dir_exists(".gdignore"):
+		return ERR_ALREADY_EXISTS
+
+	# Give FileAccess a new path in a newly created directory, on the same
+	# filesystem as the marker. Never open the final marker for writing.
+	var token := Crypto.new().generate_random_bytes(16)
+	if token.is_empty():
+		return ERR_CANT_CREATE
+	var staging_dir := target_dir.path_join(".meta-sdk-" + token.hex_encode())
+	var err := DirAccess.make_dir_absolute(staging_dir)
+	if err != OK:
+		return err
+	var staged_marker := staging_dir.path_join(".gdignore")
+	var file := FileAccess.open(staged_marker, FileAccess.WRITE)
 	if file == null:
-		return FileAccess.get_open_error()
-	file.store_string(GDIGNORE_TEXT)
-	file.close()
-	return OK
+		err = FileAccess.get_open_error()
+	else:
+		if not file.store_string(GDIGNORE_TEXT):
+			err = ERR_FILE_CANT_WRITE
+		file.close()
+		if err == OK:
+			err = DirAccess.rename_absolute(staged_marker, marker)
+	if err != OK and FileAccess.file_exists(staged_marker):
+		DirAccess.remove_absolute(staged_marker)
+	var cleanup_err := DirAccess.remove_absolute(staging_dir)
+	return err if err != OK else cleanup_err
 
 
 ## Replaces Godot's copy of each Meta xcframework in target_dir with an exact copy

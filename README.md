@@ -96,7 +96,16 @@ What the export does, and what it does when something is missing:
 - An Xcode project export also gets a `.gdignore` in
   `<Name>/dylibs/addons/meta_sdk/bin/ios/`, next to the restored Meta copies. When
   the export folder is inside the project (such as `build/ios/`), this keeps the
-  next export from packing those copies' `*.abi.json` files.
+  next export from packing those copies' `*.abi.json` files. The plugin preserves
+  an existing regular marker and stages a new marker before renaming it into
+  place. It reports a conflict if the marker path holds a symlink, directory,
+  or other special file.
+- Use an export destination where your account controls who can modify or
+  replace the output directories throughout the export, including through
+  their parent directories. Godot 4.7.2 requires an existing destination directory
+  and clears and reuses existing project and binary directories on re-export.
+  Its cleanup, template writes, and the addon's framework repair all rely on
+  the output tree remaining under your control. [Godot iOS exporter source](https://github.com/godotengine/godot/blob/4.7.2-stable/editor/export/editor_export_platform_apple_embedded.cpp#L1652-L1775)
 - A PCK/ZIP export of the iOS preset (`--export-pack`) writes no Xcode project,
   so the framework repair is skipped and prints nothing, even when an earlier
   Xcode project export of the same name sits beside it.

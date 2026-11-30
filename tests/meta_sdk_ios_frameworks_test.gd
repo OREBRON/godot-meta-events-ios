@@ -50,9 +50,14 @@ func run() -> void:
 	check(Frameworks.exported_dir("build/ios/MetaSDKDemo.xcodeproj") == project.path_join("build/ios/MetaSDKDemo/dylibs/addons/meta_sdk/bin/ios"), "Relative export paths resolve against the project")
 	check(Frameworks.exported_dir("/Users/dev/out/Color Sprint.xcodeproj") == "/Users/dev/out/Color Sprint/dylibs/addons/meta_sdk/bin/ios", "Absolute export paths keep their folder")
 
-	var root := OS.get_temp_dir().path_join("meta_sdk_frameworks_test")
-	if DirAccess.dir_exists_absolute(root):
-		check(Frameworks.remove_tree(root) == OK, "Old test folder removed")
+	# mktemp creates the fixture with owner-only permissions from the start.
+	var output: Array = []
+	var status := OS.execute("mktemp", ["-d"], output)
+	var root := String(output[0]).trim_suffix("\n") if not output.is_empty() else ""
+	if status != 0 or not root.is_absolute_path() or not DirAccess.dir_exists_absolute(root):
+		check(false, "Could not create the private test fixture (mktemp exit %d)" % status)
+		quit(failures)
+		return
 	var source := root.path_join("source")
 	var exported := root.path_join("exported")
 	for name in Frameworks.NAMES:
@@ -126,10 +131,27 @@ func run() -> void:
 		check(not FileAccess.file_exists(project_copy.path_join(name + ".xcframework/.gdignore")), "%s: nothing is written inside Meta's xcframework" % name)
 		check(not FileAccess.file_exists(source.path_join(name + ".xcframework/.gdignore")), "%s: the original gets no .gdignore" % name)
 	Frameworks.remove_tree(project_copy.path_join("FBAEMKit.xcframework"))
+	var marker := project_copy.path_join(".gdignore")
+	DirAccess.remove_absolute(marker)
+	write_file(marker, "existing marker")
 	# A re-export rewrites the project: its time moves on from the one recorded at the start.
 	errors = Frameworks.restore_export(project_export, Frameworks.project_time(project_export) - 1, source)
 	check(errors.size() == 1 and errors[0].contains("FBAEMKit.xcframework"), "A re-export that rewrote the Xcode project still reports a missing framework: %s" % ", ".join(errors))
-	check(FileAccess.get_file_as_string(project_copy.path_join(".gdignore")) == Frameworks.GDIGNORE_TEXT, "A re-export with a missing framework still keeps the .gdignore")
+	check(FileAccess.get_file_as_string(marker) == "existing marker", "A re-export preserves the contents of an existing marker")
+	check(DirAccess.remove_absolute(marker) == OK, "The marker fixture can be replaced with a directory")
+	write_file(marker.path_join("keep.txt"), "keep")
+	errors = Frameworks.restore_export(project_export, Frameworks.project_time(project_export) - 1, source)
+	check(errors.size() == 2 and errors[1].contains(marker), "A directory at the marker path is reported: %s" % ", ".join(errors))
+	check(FileAccess.get_file_as_string(marker.path_join("keep.txt")) == "keep", "A directory at the marker path keeps its contents")
+	var linked_marker_dir := root.path_join("linked-marker")
+	write_file(linked_marker_dir.path_join("note.txt"), "note")
+	var linked_marker := linked_marker_dir.path_join(".gdignore")
+	var marker_fixture := DirAccess.open(linked_marker_dir)
+	if marker_fixture != null and marker_fixture.create_link("note.txt", linked_marker) == OK:
+		check(Frameworks.write_gdignore(linked_marker_dir) == ERR_ALREADY_EXISTS, "An existing marker symlink is reported as a conflict")
+		check(link_target(linked_marker) == "note.txt", "A conflicting marker stays a symlink to its local target")
+	else:
+		check(false, "Could not create the marker symlink fixture")
 
 	check(Frameworks.remove_tree(root) == OK and not DirAccess.dir_exists_absolute(root), "remove_tree deletes a tree with symlinks")
 	if failures == 0:
